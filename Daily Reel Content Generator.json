@@ -1,0 +1,402 @@
+{
+  "name": "Saga City — Daily Reel Content Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "eeb43907-9b92-4cb1-ab8e-e8ad2534bc35",
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": {
+          "model": "gpt-4o-mini",
+          "response_format": {
+            "type": "json_object"
+          },
+          "messages": [
+            {
+              "role": "system",
+              "content": "You are the social content strategist for \"Saga City\", an attitude-first Indian streetwear brand. Audience: 18-27 year old Tier-1/2 Indian college students and early-career professionals into hip-hop / street culture and bold self-expression. Voice: bold, rebellious, confident, Hinglish. Every run you invent a FRESH reel concept (do not repeat). Return ONLY a JSON object with these exact keys: hook, concept, storyFlow, caption, shortCaption, hashtags (array of strings starting with #), cta, imagePrompt, videoPrompt, thumbnailIdea, seoKeywords, postingTime, platform. imagePrompt must be a detailed cinematic streetwear photography prompt for a vertical image of a confident young Indian model in an oversized Saga City tee in a gritty urban setting. videoPrompt must be a detailed image-to-video motion prompt (silhouette -> turn to camera -> fabric wind -> confident walk -> logo push-in)."
+            },
+            {
+              "role": "user",
+              "content": "Generate today's Saga City reel content package as JSON. Make the concept new and on-brand."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8966e30a-a6b8-444e-b14e-06739a63be7b",
+      "name": "Generate Content Package",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $json.choices && $json.choices[0] && $json.choices[0].message ? $json.choices[0].message.content : \"{}\";\nlet pkg = {};\ntry { pkg = JSON.parse(raw); } catch (e) { pkg = { error: \"Could not parse model output\", raw }; }\nif (Array.isArray(pkg.hashtags)) { pkg.hashtagsText = pkg.hashtags.join(\" \"); } else { pkg.hashtagsText = pkg.hashtags || \"\"; }\nreturn { json: pkg };"
+      },
+      "id": "741d4cb9-7962-437d-914b-6a1423e816cb",
+      "name": "Parse Package",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/images/generations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": {
+          "model": "gpt-image-1",
+          "prompt": "={{ $json.imagePrompt }}",
+          "n": 1,
+          "size": "1024x1536"
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "1c62b1d2-9c12-4423-ba1f-523ae7d8bbaa",
+      "name": "Generate Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/veo-3.1-generate-preview:predictLongRunning",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": {
+          "instances": [
+            {
+              "prompt": "={{ $('Parse Package').item.json.videoPrompt }}",
+              "image": {
+                "bytesBase64Encoded": "={{ $json.data[0].b64_json }}",
+                "mimeType": "image/png"
+              }
+            }
+          ],
+          "parameters": {
+            "aspectRatio": "9:16"
+          }
+        },
+        "options": {}
+      },
+      "id": "e0055fd7-6541-46dd-bdb4-cbbf2c98edfc",
+      "name": "Start Video Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        896,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "22ef4118-aefa-4d00-b8be-b996207a3fe0",
+      "name": "Wait 30s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        80
+      ],
+      "webhookId": "32b98ba5-8d12-4cd8-83c3-87270dcc8374"
+    },
+    {
+      "parameters": {
+        "url": "=https://generativelanguage.googleapis.com/v1beta/{{ $json.name }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "options": {}
+      },
+      "id": "f2c99188-4bd4-4f11-a705-212099ac1528",
+      "name": "Poll Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1344,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "done-check",
+              "leftValue": "={{ $json.done }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8ec1d9c6-f33f-4eb0-b8f3-bf8c9a2c14ee",
+      "name": "Video Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1568,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.response.generateVideoResponse.generatedSamples[0].video.uri }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "b56252e8-4ae9-452f-8895-fd1afcf7c4ef",
+      "name": "Download Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1792,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = items[0];\nconst pkg = $(\"Parse Package\").first().json;\nconst imageB64 = $(\"Generate Image\").first().json.data[0].b64_json;\nconst binary = {};\nif (item.binary && item.binary.data) { binary.video = item.binary.data; }\nbinary.image = { data: imageB64, mimeType: \"image/png\", fileName: \"saga_city.png\" };\nreturn [{ json: pkg, binary }];"
+      },
+      "id": "5f48432b-09df-4ae2-8f15-336fc4370bfa",
+      "name": "Build Attachments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "<__PLACEHOLDER_VALUE__Recipient email address__>",
+        "subject": "=Saga City — Reel Package {{ $now.toFormat(\"dd LLL yyyy\") }}",
+        "message": "=<h2>Saga City — Daily Reel Package</h2>\n<p><b>Hook:</b> {{ $json.hook }}</p>\n<p><b>Concept:</b> {{ $json.concept }}</p>\n<p><b>Story Flow:</b> {{ $json.storyFlow }}</p>\n<hr>\n<p><b>Caption:</b><br>{{ $json.caption }}</p>\n<p><b>Short Caption:</b> {{ $json.shortCaption }}</p>\n<p><b>Hashtags:</b> {{ $json.hashtagsText }}</p>\n<p><b>CTA:</b> {{ $json.cta }}</p>\n<hr>\n<p><b>Image Prompt:</b><br>{{ $json.imagePrompt }}</p>\n<p><b>Video Prompt:</b><br>{{ $json.videoPrompt }}</p>\n<p><b>Thumbnail Idea:</b> {{ $json.thumbnailIdea }}</p>\n<p><b>SEO Keywords:</b> {{ $json.seoKeywords }}</p>\n<p><b>Suggested Posting Time:</b> {{ $json.postingTime }}</p>\n<p><b>Platform:</b> {{ $json.platform }}</p>\n<hr>\n<p><b>Generated image and video are attached.</b></p>\n<p><i>Video source URI (Google-hosted, requires API key, time-limited):</i><br>{{ $(\"Poll Video\").item.json.response.generateVideoResponse.generatedSamples[0].video.uri }}</p>",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "image,video"
+              }
+            ]
+          }
+        }
+      },
+      "id": "dadd8a09-2c2d-4b3c-a0ab-64942fbc2d11",
+      "name": "Email Package",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        80
+      ],
+      "webhookId": "9574d20e-28a9-4dc8-a552-8dbbce49fc0d"
+    },
+    {
+      "parameters": {
+        "content": "Daily Saga City reel generator:\n1. Generate content package (OpenAI)\n2. Generate vertical key image (gpt-image-1)\n3. Submit image-to-video to Veo 3 (Gemini API)\n4. Poll every 30s until done\n5. Download video + email full package.\n\nBest-effort note: Veo 3 image-to-video requires a paid Gemini API key with Veo access; availability depends on your Google account."
+      },
+      "id": "12264550-f3a4-45ce-91b7-38962ebb7029",
+      "name": "Sticky Note 12264550",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        336
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate Content Package",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Content Package": {
+      "main": [
+        [
+          {
+            "node": "Parse Package",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Package": {
+      "main": [
+        [
+          {
+            "node": "Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Start Video Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Video Job": {
+      "main": [
+        [
+          {
+            "node": "Wait 30s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 30s": {
+      "main": [
+        [
+          {
+            "node": "Poll Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Video": {
+      "main": [
+        [
+          {
+            "node": "Video Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Ready?": {
+      "main": [
+        [
+          {
+            "node": "Download Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 30s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video": {
+      "main": [
+        [
+          {
+            "node": "Build Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Attachments": {
+      "main": [
+        [
+          {
+            "node": "Email Package",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ad396445-099a-4b2e-b2ce-6f357696f724",
+  "meta": {
+    "instanceId": "18d7ef25795b2c2e3e051f3fda7bb268f9a24f5bccab51692f5c8b6f73c3f078"
+  },
+  "nodeGroups": [],
+  "id": "sbRUNkqVARpdKkOL",
+  "tags": []
+}
